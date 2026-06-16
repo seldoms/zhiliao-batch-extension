@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>知了批量智能分析</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>知了批量智能分析</h1>
+        <p>分页筛选，后台分批发起，支持暂停和失败重试。</p>
+      </div>
+      <span id="statusBadge" class="badge idle">空闲</span>
+    </header>
+
+    <main>
+      <section class="card auth-card">
+        <div>
+          <h2>当前资源页</h2>
+          <div id="currentPageTitle" class="current-page-title">正在读取...</div>
+          <div id="authStatus" class="auth-status checking">正在检测...</div>
+        </div>
+        <div class="auth-actions">
+          <button id="dashboardButton" class="secondary">完整页面</button>
+          <button id="loginButton" class="secondary">打开项目页面</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <input id="projectOrigin" type="hidden">
+        <div id="directoryStatus" class="directory-status">尚未探测资源目录</div>
+
+        <div class="section-title">
+          <h2>资源范围</h2>
+          <span id="adaptiveHint">筛选项会随来源切换</span>
+        </div>
+
+        <label>
+          来源
+          <select id="source">
+            <option value="personal">个人资源</option>
+            <option value="recording">录播资源</option>
+          </select>
+        </label>
+
+        <div class="grid two">
+          <label>
+            关键词
+            <input id="keyword" type="text" placeholder="服务端搜索课程或老师">
+          </label>
+          <label>
+            名称包含
+            <input id="nameContains" type="text" placeholder="素材名模糊匹配">
+          </label>
+          <label>
+            上传日期起
+            <input id="createdFrom" type="date">
+          </label>
+          <label>
+            上传日期止
+            <input id="createdTo" type="date">
+          </label>
+        </div>
+
+        <p class="video-only">当前规则编排只提取视频资源，其他资源类型不会进入识别任务。</p>
+
+        <div class="grid two">
+          <label>
+            使用状态
+            <select id="useStatus">
+              <option value="">全部</option>
+              <option value="true">已使用</option>
+              <option value="false">未使用</option>
+            </select>
+          </label>
+          <label>
+            <span class="field-head">
+              <span>已有结果筛选</span>
+              <button id="clearAnalysisTypesButton" type="button" class="link-button">清除选中</button>
+            </span>
+            <select id="analysisTypes" multiple size="5"></select>
+            <small>不选则不限已有结果状态</small>
+          </label>
+          <div class="option-loader">
+            <button id="loadOptionsButton" class="secondary">重新读取页面筛选框</button>
+            <span id="optionSummary">打开弹窗会自动读取当前页面筛选框</span>
+          </div>
+        </div>
+
+        <div id="recordingFields" hidden>
+          <div class="subheading">录播资源专属筛选</div>
+          <div class="grid two">
+            <label>
+              <span class="field-head">
+                <span>学期</span>
+                <button id="clearSemestersButton" type="button" class="link-button">清除选中</button>
+              </span>
+              <select id="semesters" multiple size="5"></select>
+              <small>不选则不限学期</small>
+            </label>
+            <label>
+              <span class="field-head">
+                <span>录播机位</span>
+                <button id="clearSeatsButton" type="button" class="link-button">清除选中</button>
+              </span>
+              <select id="seats" multiple size="5"></select>
+              <small>不选则不限机位</small>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <div>
+            <h2>二次筛选与任务规则</h2>
+            <p class="help">每条规则的状态条件同时满足才会命中；可同时配置多条规则。</p>
+          </div>
+          <button id="addRuleButton" class="secondary">添加规则</button>
+        </div>
+        <div id="rulesContainer" class="rules-container"></div>
+
+        <div class="grid four throttle">
+          <label>
+            扫描每页数
+            <input id="searchPageSize" type="number" min="1" max="1000" step="1" value="200">
+          </label>
+          <label>
+            每批资源数
+            <input id="batchSize" type="number" min="1" max="20" value="10">
+          </label>
+          <label>
+            扫描间隔（秒）
+            <input id="scanIntervalSeconds" type="number" min="0.5" max="3600" step="0.5" value="1">
+          </label>
+          <label>
+            每批发起间隔（秒）
+            <input id="submitIntervalSeconds" type="number" min="1" max="3600" step="1" value="20">
+          </label>
+        </div>
+        <p class="help">扫描每页数会写入搜索接口 pageSize，可尝试 500 或 1000 绕开页面 100 页显示限制；任务会先全量扫描，再按单批最多 20 条提交。</p>
+      </section>
+
+      <section class="card actions-card">
+        <div class="buttons">
+          <button id="previewButton" class="secondary">预览匹配</button>
+          <button id="startButton" class="primary">创建后台任务</button>
+        </div>
+        <div id="message" class="message"></div>
+        <div id="preview" class="preview" hidden></div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <h2>当前任务</h2>
+          <button id="refreshButton" class="link-button">刷新</button>
+        </div>
+        <div id="jobEmpty" class="empty">暂无任务</div>
+        <div id="jobPanel" hidden>
+          <div class="progress-track"><div id="progressBar"></div></div>
+          <div id="jobStats" class="stats"></div>
+          <div id="jobTodo" class="todo-panel" hidden>
+            <div class="todo-head">
+              <strong>待办资源</strong>
+              <span id="todoSummary"></span>
+            </div>
+            <div id="todoList" class="todo-list"></div>
+          </div>
+          <div id="jobError" class="error" hidden></div>
+          <div class="buttons job-buttons">
+            <button id="pauseButton" class="secondary">暂停</button>
+            <button id="resumeButton" class="secondary">继续</button>
+            <button id="retryButton" class="secondary">重试失败</button>
+            <button id="cancelButton" class="danger">取消</button>
+          </div>
+          <div id="jobControlsHint" class="controls-hint"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <h2>诊断日志</h2>
+          <div class="buttons mini-buttons">
+            <button id="apiProbeButton" class="link-button">接口探针</button>
+            <button id="refreshLogsButton" class="link-button">刷新</button>
+            <button id="copyLogsButton" class="link-button">复制日志</button>
+            <button id="clearLogsButton" class="link-button danger-text">清空</button>
+          </div>
+        </div>
+        <textarea id="diagnosticLogs" class="diagnostic-logs" readonly placeholder="暂无日志。报错后点“复制日志”发给我。"></textarea>
+      </section>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

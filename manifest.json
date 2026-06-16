@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "知了资源批量智能分析",
+  "version": "0.2.3",
+  "description": "分页提取个人或录播视频，按识别结果规则二次筛选并在后台批量发起智能分析。",
+  "permissions": [
+    "activeTab",
+    "alarms",
+    "scripting",
+    "storage",
+    "tabs"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "知了批量智能分析",
+    "default_popup": "popup.html"
+  }
+}
